@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Proyectos Personales</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+            padding: 20px;
+            background-color: #f8f9fa;
+            color: #212529;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        h1 { color: #0d6efd; margin-bottom: 10px; }
+        h3 { margin-bottom: 12px; }
+        .row { display: flex; gap: 24px; flex-wrap: wrap; }
+        .col { flex: 1; min-width: 280px; }
+        .field { margin-bottom: 10px; }
+        input, select, textarea {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+        textarea { min-height: 60px; resize: vertical; }
+        button {
+            width: 100%;
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            color: white;
+        }
+        .btn-primary { background: #0d6efd; }
+        .btn-success { background: #198754; }
+        button:hover { opacity: 0.9; }
+        button:disabled { opacity: 0.6; cursor: not-allowed; }
+        .alert {
+            padding: 10px 14px; border-radius: 6px; font-size: 14px;
+            margin-bottom: 16px; display: none;
+        }
+        .alert-danger { background: #f8d7da; color: #842029; }
+        .alert-success { background: #d1e7dd; color: #0f5132; }
+        table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+        th, td { padding: 8px; text-align: left; border-bottom: 1px solid #dee2e6; }
+        th { background: #212529; color: white; }
+        .badge { padding: 3px 8px; border-radius: 4px; color: white; font-size: 12px; }
+        .bg-danger { background: #dc3545; }
+        .bg-warning { background: #ffc107; color: #664d03; }
+        .bg-info { background: #0dcaf0; color: #055160; }
+        .progress { background: #e9ecef; border-radius: 4px; height: 18px; overflow: hidden; }
+        .progress-bar { background: #0d6efd; color: white; font-size: 11px; text-align: center; height: 100%; }
+        .row-2 { display: flex; gap: 10px; }
+        .row-2 > div { flex: 1; }
+        .empty-msg { color: #6c757d; font-size: 13px; padding: 12px 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Gestión de Proyectos Personales</h1>
+
+        <div id="globalAlert" class="alert alert-danger"></div>
+        <div id="successAlert" class="alert alert-success"></div>
+
+        <div class="row">
+            <div class="col">
+                <h3>Registrar Usuario</h3>
+                <div class="field"><input type="text" id="u_nombre" placeholder="Nombre"></div>
+                <div class="field"><input type="email" id="u_email" placeholder="Email"></div>
+                <div class="field"><input type="password" id="u_password" placeholder="Contraseña"></div>
+                <button type="button" id="btn_usuario" class="btn-primary">Crear Usuario</button>
+            </div>
+
+            <div class="col">
+                <h3>Registrar Proyecto</h3>
+                <div class="field">
+                    <select id="p_usuario">
+                        <option value="">Seleccione un Usuario</option>
+                    </select>
+                </div>
+                <div class="field"><input type="text" id="p_nombre" placeholder="Nombre del Proyecto"></div>
+                <div class="field"><textarea id="p_descripcion" placeholder="Descripción"></textarea></div>
+                <div class="row-2 field">
+                    <div>
+                        <select id="p_prioridad">
+                            <option value="baja">Baja</option>
+                            <option value="media" selected>Media</option>
+                            <option value="alta">Alta</option>
+                        </select>
+                    </div>
+                    <div>
+                        <input type="number" id="p_avance" min="0" max="100" placeholder="Avance %">
+                    </div>
+                </div>
+                <button type="button" id="btn_proyecto" class="btn-success">Crear Proyecto</button>
+            </div>
+        </div>
+
+        <div style="margin-top: 30px;">
+            <h3>Lista de Proyectos (con Agregación $lookup)</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Proyecto</th>
+                        <th>Descripción</th>
+                        <th>Prioridad</th>
+                        <th>Avance</th>
+                        <th>Usuario (Dueño)</th>
+                        <th>Email Usuario</th>
+                    </tr>
+                </thead>
+                <tbody id="proyectosTableBody"></tbody>
+            </table>
+            <p id="emptyMsg" class="empty-msg" style="display:none;">Todavía no hay proyectos registrados.</p>
+        </div>
+    </div>
+
+    <script>
+        window.addEventListener('error', function (e) {
+            mostrarError('Error de JavaScript: ' + e.message);
+        });
+
+        function mostrarError(msg) {
+            var box = document.getElementById('globalAlert');
+            box.textContent = msg;
+            box.style.display = 'block';
+        }
+        function ocultarError() {
+            document.getElementById('globalAlert').style.display = 'none';
+        }
+        function mostrarExito(msg) {
+            var box = document.getElementById('successAlert');
+            box.textContent = msg;
+            box.style.display = 'block';
+            setTimeout(function () { box.style.display = 'none'; }, 2500);
+        }
+
+        async function cargarUsuarios() {
+            var select = document.getElementById('p_usuario');
+            try {
+                var res = await fetch('/api/usuarios');
+                if (!res.ok) {
+                    var errBody = await res.json().catch(function () { return {}; });
+                    throw new Error(errBody.error || ('Error HTTP ' + res.status + ' al obtener usuarios'));
+                }
+                var usuarios = await res.json();
+                if (!Array.isArray(usuarios)) {
+                    throw new Error('La respuesta de /api/usuarios no es una lista de usuarios');
+                }
+
+                var html = '<option value="">Seleccione un Usuario</option>';
+                if (usuarios.length === 0) {
+                    html += '<option value="" disabled>No hay usuarios creados aún</option>';
+                }
+                for (var i = 0; i < usuarios.length; i++) {
+                    html += '<option value="' + usuarios[i]._id + '">' + usuarios[i].nombre + '</option>';
+                }
+                select.innerHTML = html;
+                ocultarError();
+            } catch (err) {
+                select.innerHTML = '<option value="">Seleccione un Usuario</option>';
+                mostrarError('No se pudieron cargar los usuarios: ' + err.message + '. Verifica que el servidor y MongoDB estén corriendo.');
+            }
+        }
+
+        async function cargarProyectos() {
+            var tbody = document.getElementById('proyectosTableBody');
+            var emptyMsg = document.getElementById('emptyMsg');
+            try {
+                var res = await fetch('/api/proyectos');
+                if (!res.ok) {
+                    var errBody = await res.json().catch(function () { return {}; });
+                    throw new Error(errBody.error || ('Error HTTP ' + res.status + ' al obtener proyectos'));
+                }
+                var proyectos = await res.json();
+                if (!Array.isArray(proyectos)) {
+                    throw new Error('La respuesta de /api/proyectos no es una lista de proyectos');
+                }
+
+                if (proyectos.length === 0) {
+                    tbody.innerHTML = '';
+                    emptyMsg.style.display = 'block';
+                    ocultarError();
+                    return;
+                }
+                emptyMsg.style.display = 'none';
+
+                var html = '';
+                for (var i = 0; i < proyectos.length; i++) {
+                    var p = proyectos[i];
+                    var usuarioInfo = p.usuarioInfo || { nombre: '-', email: '-' };
+                    var badgeClass = p.prioridad === 'alta' ? 'bg-danger' : (p.prioridad === 'media' ? 'bg-warning' : 'bg-info');
+
+                    html += '<tr>' +
+                        '<td>' + p.nombre + '</td>' +
+                        '<td>' + (p.descripcion || '-') + '</td>' +
+                        '<td><span class="badge ' + badgeClass + '">' + p.prioridad + '</span></td>' +
+                        '<td><div class="progress"><div class="progress-bar" style="width:' + p.avance + '%">' + p.avance + '%</div></div></td>' +
+                        '<td><strong>' + usuarioInfo.nombre + '</strong></td>' +
+                        '<td>' + usuarioInfo.email + '</td>' +
+                        '</tr>';
+                }
+                tbody.innerHTML = html;
+                ocultarError();
+            } catch (err) {
+                mostrarError('No se pudieron cargar los proyectos: ' + err.message + '. Verifica que el servidor y MongoDB estén corriendo.');
+            }
+        }
+
+        async function crearUsuario() {
+            var boton = document.getElementById('btn_usuario');
+            try {
+                var nombre = document.getElementById('u_nombre').value.trim();
+                var email = document.getElementById('u_email').value.trim();
+                var password = document.getElementById('u_password').value;
+
+                if (!nombre || !email || !password) {
+                    mostrarError('Completa nombre, email y contraseña');
+                    return;
+                }
+
+                boton.disabled = true;
+                var res = await fetch('/api/usuarios', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nombre: nombre, email: email, password: password })
+                });
+                var body = await res.json();
+                if (!res.ok) {
+                    throw new Error(body.error || 'Error al crear usuario');
+                }
+
+                document.getElementById('u_nombre').value = '';
+                document.getElementById('u_email').value = '';
+                document.getElementById('u_password').value = '';
+
+                ocultarError();
+                mostrarExito('Usuario creado con éxito: ' + nombre);
+                await cargarUsuarios();
+            } catch (err) {
+                mostrarError('No se pudo crear el usuario: ' + err.message);
+            } finally {
+                boton.disabled = false;
+            }
+        }
+
+        async function crearProyecto() {
+            var boton = document.getElementById('btn_proyecto');
+            try {
+                var usuario = document.getElementById('p_usuario').value;
+                var nombre = document.getElementById('p_nombre').value.trim();
+                var descripcion = document.getElementById('p_descripcion').value.trim();
+                var prioridad = document.getElementById('p_prioridad').value;
+                var avanceRaw = document.getElementById('p_avance').value;
+                var avance = avanceRaw === '' ? 0 : Number(avanceRaw);
+
+                if (!usuario) {
+                    mostrarError('Selecciona un usuario primero. Si el menú está vacío, crea un usuario arriba.');
+                    return;
+                }
+                if (!nombre) {
+                    mostrarError('El nombre del proyecto es obligatorio');
+                    return;
+                }
+                if (isNaN(avance)) avance = 0;
+                avance = Math.max(0, Math.min(100, avance));
+
+                boton.disabled = true;
+                var res = await fetch('/api/proyectos', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        usuario: usuario, nombre: nombre, descripcion: descripcion,
+                        prioridad: prioridad, avance: avance
+                    })
+                });
+                var body = await res.json();
+                if (!res.ok) {
+                    throw new Error(body.error || 'Error al crear proyecto');
+                }
+
+                document.getElementById('p_nombre').value = '';
+                document.getElementById('p_descripcion').value = '';
+                document.getElementById('p_avance').value = '';
+
+                ocultarError();
+                mostrarExito('Proyecto creado con éxito: ' + nombre);
+                await cargarProyectos();
+            } catch (err) {
+                mostrarError('No se pudo crear el proyecto: ' + err.message);
+            } finally {
+                boton.disabled = false;
+            }
+        }
+
+        document.getElementById('btn_usuario').addEventListener('click', crearUsuario);
+        document.getElementById('btn_proyecto').addEventListener('click', crearProyecto);
+
+        cargarUsuarios();
+        cargarProyectos();
+    </script>
+</body>
+</html>
